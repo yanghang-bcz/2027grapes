@@ -348,6 +348,9 @@ export const App: React.FC = () => {
     // Synchronously unlock both HTML5 <audio> pool and Web Audio inside user gesture BEFORE any popups/awaits
     void soundEngine.unlockAudio(true);
     void requestWakeLock();
+    if (snowEnabled) {
+      void gravitySensor.requestPermissionFromGesture();
+    }
 
     const current = Date.now() + timeOffsetRef.current;
     const snap = evaluateTimeline(current, targetTs, pace);
