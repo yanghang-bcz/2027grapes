@@ -1,0 +1,5 @@
+tower-bell.m4a
+Source: Wikimedia Commons — File:Glocke.ogg (https://commons.wikimedia.org/wiki/File:Glocke.ogg)
+Author: Georg Hajdu
+License: CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5)
+Modifications: Trimmed leading silence (431ms), normalized peak to -1.0 dBFS, applied 1.4s cosine fade-out at 6.8s, encoded as 128kbps stereo AAC (.m4a).

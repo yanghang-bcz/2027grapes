@@ -1,0 +1,9 @@
+{
+  "name": "2027 · 12 GRAPES",
+  "short_name": "2027 Grapes",
+  "description": "Minimalist midnight StandBy clock with 12 chimes across every timezone for 2027.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
