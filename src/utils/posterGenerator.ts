@@ -103,7 +103,8 @@ function drawMonochromeQr(
   y: number,
   size: number,
 ): void {
-  const safeUrl = url && /^https?:\/\//i.test(url) ? url : 'https://luckygrapes.2027';
+  const safeUrl =
+    url && /^https?:\/\//i.test(url) ? url : 'https://www.2027.calcdaily.cn';
   const qr = QRCode.create(safeUrl, { errorCorrectionLevel: 'M' });
   const modules = qr.modules;
   const count = modules.size;
@@ -163,13 +164,7 @@ export function generatePosterDataUrl(options: PosterOptions): string {
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
   ctx.font = `500 22px ${FONT_GOLI}`;
-  const modeTag =
-    options.mode === 'rehearsal'
-      ? `PREVIEW · ${options.timezoneLabel}`
-      : options.mode === 'catchup'
-        ? `ENCORE · ${options.timezoneLabel}`
-        : options.timezoneLabel;
-  ctx.fillText(modeTag, padX, padY + 34);
+  ctx.fillText(options.timezoneLabel, padX, padY + 34);
 
   drawMonochromeBell(ctx, POSTER_W - padX - 24, padY + 32);
 

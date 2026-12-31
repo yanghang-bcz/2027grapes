@@ -286,10 +286,7 @@ export const App: React.FC = () => {
           : 'official';
     const ts = completedAtMs ?? timeline.completionTs;
 
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}`
-        : 'https://luckygrapes.2027';
+    const shareUrl = 'https://www.2027.calcdaily.cn';
 
     const renderPoster = async () => {
       if (typeof document !== 'undefined' && 'fonts' in document) {
