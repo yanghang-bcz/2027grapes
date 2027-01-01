@@ -69,16 +69,23 @@ export function getDeviceNewYearOffsetMinutes(): number {
   return -new Date(Date.UTC(2027, 0, 1, 0, 0, 0)).getTimezoneOffset();
 }
 
+/** Resolves the best matching catalog timezone ID for any UTC offset (minutes) */
+export function resolveTimezoneIdForOffset(offsetMinutes: number): string {
+  const match = TIMEZONE_OPTIONS.find((tz) => tz.offsetMinutes === offsetMinutes);
+  return match ? match.id : DEFAULT_TIMEZONE_ID;
+}
+
 export function loadStoredTimezoneId(): string {
   if (typeof window === 'undefined') return DEFAULT_TIMEZONE_ID;
+  const deviceDefault = resolveTimezoneIdForOffset(getDeviceNewYearOffsetMinutes());
   try {
     const raw = window.localStorage.getItem(TZ_STORAGE_KEY);
     if (raw && TIMEZONE_OPTIONS.some((tz) => tz.id === raw)) {
       return raw;
     }
-    return DEFAULT_TIMEZONE_ID;
+    return deviceDefault;
   } catch (err) {
-    if (err instanceof DOMException) return DEFAULT_TIMEZONE_ID;
+    if (err instanceof DOMException) return deviceDefault;
     throw err;
   }
 }

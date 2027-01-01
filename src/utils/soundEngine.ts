@@ -38,6 +38,8 @@ class SoundEngine {
 
   // 4-voice HTML5 <audio> pool for overlapping real cathedral bells (bypasses iOS mute switch!)
   private htmlPool: HTMLAudioElement[] = [];
+  private htmlVoiceUnlocked: boolean[] = [];
+  private htmlVoicePlayToken: number[] = [];
   private htmlPoolCursor = 0;
   private htmlPoolUnlocked = false;
   private readonly isIOS = detectIsIOS();
@@ -62,6 +64,8 @@ class SoundEngine {
       el.setAttribute('playsinline', '');
       el.setAttribute('webkit-playsinline', '');
       this.htmlPool.push(el);
+      this.htmlVoiceUnlocked.push(false);
+      this.htmlVoicePlayToken.push(0);
     }
   }
 
@@ -247,34 +251,43 @@ class SoundEngine {
       try {
         if (i === 0 && playPreview && !this.muted) {
           // Voice 0 plays the real preview cathedral bell IMMEDIATELY on tap!
+          this.htmlVoicePlayToken[i] += 1;
           el.muted = false;
           el.volume = 0.86;
           el.currentTime = 0;
           const p = el.play();
           if (p) {
             p.then(() => {
+              this.htmlVoiceUnlocked[i] = true;
               this.htmlPoolUnlocked = true;
             }).catch(() => {
               // Fall back to Web Audio if HTML5 play fails
               this.playWebAudioFallbackPreview();
             });
           } else {
+            this.htmlVoiceUnlocked[i] = true;
             this.htmlPoolUnlocked = true;
           }
           this.htmlPoolCursor = 1 % this.htmlPool.length;
         } else {
-          // Silently unlock remaining overlapping pool voices
+          // Silently unlock remaining overlapping pool voices without clobbering any real chime
+          const unlockToken = this.htmlVoicePlayToken[i];
           el.muted = true;
           el.volume = 0.9;
           const p = el.play();
           if (p) {
             p.then(() => {
-              el.pause();
-              el.currentTime = 0;
-              el.muted = this.muted;
+              this.htmlVoiceUnlocked[i] = true;
               this.htmlPoolUnlocked = true;
+              if (this.htmlVoicePlayToken[i] === unlockToken) {
+                el.pause();
+                el.currentTime = 0;
+                el.muted = this.muted;
+              }
             }).catch(() => {
-              el.muted = this.muted;
+              if (this.htmlVoicePlayToken[i] === unlockToken) {
+                el.muted = this.muted;
+              }
             });
           }
         }
@@ -328,20 +341,28 @@ class SoundEngine {
     if (!this.decodedBellBuffer) {
       void this.ensureBellDecoded();
     }
-    if (!this.htmlPoolUnlocked && this.htmlPool.length > 0) {
-      for (const el of this.htmlPool) {
+    if (this.htmlPool.length > 0) {
+      for (let i = 0; i < this.htmlPool.length; i++) {
+        if (this.htmlVoiceUnlocked[i]) continue;
+        const el = this.htmlPool[i];
         if (!el.paused) continue;
         try {
+          const unlockToken = this.htmlVoicePlayToken[i];
           el.muted = true;
           const p = el.play();
           if (p) {
             p.then(() => {
-              el.pause();
-              el.currentTime = 0;
-              el.muted = this.muted;
+              this.htmlVoiceUnlocked[i] = true;
               this.htmlPoolUnlocked = true;
+              if (this.htmlVoicePlayToken[i] === unlockToken) {
+                el.pause();
+                el.currentTime = 0;
+                el.muted = this.muted;
+              }
             }).catch(() => {
-              el.muted = this.muted;
+              if (this.htmlVoicePlayToken[i] === unlockToken) {
+                el.muted = this.muted;
+              }
             });
           }
         } catch {
@@ -372,8 +393,21 @@ class SoundEngine {
 
   private playHtmlPoolBell(volume: number, onFail?: () => void): boolean {
     if (this.muted || this.htmlPool.length === 0) return false;
-    const el = this.htmlPool[this.htmlPoolCursor % this.htmlPool.length];
-    this.htmlPoolCursor = (this.htmlPoolCursor + 1) % this.htmlPool.length;
+
+    // Prefer already-unlocked voices in round-robin order so we never hit an un-unlocked slot
+    let chosenIdx = this.htmlPoolCursor % this.htmlPool.length;
+    if (this.htmlPoolUnlocked) {
+      for (let offset = 0; offset < this.htmlPool.length; offset++) {
+        const candidate = (this.htmlPoolCursor + offset) % this.htmlPool.length;
+        if (this.htmlVoiceUnlocked[candidate]) {
+          chosenIdx = candidate;
+          break;
+        }
+      }
+    }
+    const el = this.htmlPool[chosenIdx];
+    this.htmlPoolCursor = (chosenIdx + 1) % this.htmlPool.length;
+    this.htmlVoicePlayToken[chosenIdx] += 1;
 
     try {
       if (!el.paused) {
@@ -384,7 +418,10 @@ class SoundEngine {
       el.currentTime = 0;
       const p = el.play();
       if (p) {
-        p.catch(() => {
+        p.then(() => {
+          this.htmlVoiceUnlocked[chosenIdx] = true;
+          this.htmlPoolUnlocked = true;
+        }).catch(() => {
           onFail?.();
         });
       }

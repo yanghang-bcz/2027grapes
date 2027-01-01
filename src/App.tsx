@@ -137,10 +137,11 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [showMuteHint]);
 
-  // Main requestAnimationFrame UTC clock loop
+  // Main requestAnimationFrame UTC clock loop + hidden-tab interval fallback so midnight NEVER misses in background tabs
   useEffect(() => {
     let rafId = 0;
-    const tick = () => {
+
+    const advanceClock = () => {
       const current = Date.now() + timeOffsetRef.current;
       setRealNowMs(current);
 
@@ -156,11 +157,25 @@ export const App: React.FC = () => {
         resyncPreMidnightDoneRef.current = true;
         void runTimeSync();
       }
+    };
 
+    const tick = () => {
+      advanceClock();
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+
+    // rAF pauses when a browser tab is in the background; keep ticking while hidden so chimes fire at 00:00:00
+    const bgTimerId = window.setInterval(() => {
+      if (document.hidden) {
+        advanceClock();
+      }
+    }, 250);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearInterval(bgTimerId);
+    };
   }, [runTimeSync]);
 
   // Virtual display UTC timestamp: in live mode it is real UTC;

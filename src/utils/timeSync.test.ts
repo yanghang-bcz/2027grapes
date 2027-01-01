@@ -19,6 +19,7 @@ import {
   getClockPartsForOffset,
   getTargetTsForOffset,
   resolveChimeTrigger,
+  resolveTimezoneIdForOffset,
 } from './timeSync';
 import { mapDeviceGravityToCanvas } from './gravitySensor';
 
@@ -72,6 +73,57 @@ describe('TARGET_TS, multi-timezone math, and default pace', () => {
     expect(parts25h.totalHours).toBe('25');
     expect(parts25h.minutes).toBe('05');
     expect(parts25h.seconds).toBe('09');
+  });
+
+  it('auto-resolves local device timezone for global users and falls back safely', () => {
+    expect(resolveTimezoneIdForOffset(8 * 60)).toBe('utc+8');
+    expect(resolveTimezoneIdForOffset(9 * 60)).toBe('utc+9');
+    expect(resolveTimezoneIdForOffset(13 * 60)).toBe('utc+13');
+    expect(resolveTimezoneIdForOffset(5 * 60 + 45)).toBe('utc+5:45');
+    expect(resolveTimezoneIdForOffset(0)).toBe('utc+0');
+    expect(resolveTimezoneIdForOffset(-5 * 60)).toBe('utc-5');
+    expect(resolveTimezoneIdForOffset(-(3 * 60 + 30))).toBe('utc-3:30');
+    expect(resolveTimezoneIdForOffset(-8 * 60)).toBe('utc-8');
+    expect(resolveTimezoneIdForOffset(123)).toBe('utc+8');
+  });
+
+  it('rings all 12 chimes strictly on time at 2027-01-01 00:00:00 across all 36 timezones', () => {
+    for (const tz of TIMEZONE_OPTIONS) {
+      const target = getTargetTsForOffset(tz.offsetMinutes);
+
+      // 1ms before local midnight: still 2026-12-31 23:59:59, countdown digit 1
+      const beforeParts = getClockPartsForOffset(target - 1, tz.offsetMinutes);
+      expect(beforeParts.dateStr).toBe('2026.12.31');
+      expect(beforeParts.timeStr).toBe('23:59:59');
+
+      for (const pace of [3, 2] as const) {
+        const beforeSnap = evaluateTimeline(target - 1, target, pace);
+        expect(beforeSnap.phase).toBe('COUNTDOWN_10S');
+        expect(beforeSnap.countdownDigit).toBe(1);
+
+        // Exact local midnight 2027-01-01 00:00:00: Chime #1 triggers immediately
+        const atMidnightParts = getClockPartsForOffset(target, tz.offsetMinutes);
+        expect(atMidnightParts.dateStr).toBe('2027.01.01');
+        expect(atMidnightParts.timeStr).toBe('00:00:00');
+
+        let lastProcessed = -1;
+        const fired: number[] = [];
+        for (let i = 0; i < 12; i++) {
+          const strikeTs = target + i * pace * 1000 + 16; // simulate 1 rAF frame (~16ms)
+          const snap = evaluateTimeline(strikeTs, target, pace);
+          expect(snap.phase).toBe('RINGING');
+          expect(snap.grapeIndex).toBe(i);
+          const trigger = resolveChimeTrigger(lastProcessed, snap.grapeIndex, snap.grapeProgress, pace);
+          expect(trigger).toBe(i);
+          lastProcessed = snap.grapeIndex;
+          fired.push(trigger!);
+        }
+        expect(fired).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+        const doneSnap = evaluateTimeline(target + 12 * pace * 1000, target, pace);
+        expect(doneSnap.phase).toBe('COMPLETED');
+      }
+    }
   });
 });
 
